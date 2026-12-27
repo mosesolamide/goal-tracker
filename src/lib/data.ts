@@ -6,6 +6,7 @@ import { cache } from "react";
 import { getSessionUserId } from "./auth";
 import { query } from "./db";
 import { findGoals, isUuid } from "./goal-store";
+import { pushPublicKey } from "./push";
 import { localDateTime } from "./schedule";
 import type { Frequency, Goal, ReminderSettings, SentReminder, Tone, User } from "./types";
 
@@ -80,6 +81,16 @@ export async function getRemindersForGoal(goalId: string): Promise<SentReminder[
 export async function getReminderSettings(): Promise<ReminderSettings> {
   const u = await requireUser();
   return { frequency: u.frequency, day: u.reminder_day, time: u.reminder_time, tone: u.tone, paused: u.paused };
+}
+
+/** What the browser needs to turn notifications on, and the devices where they're on already. */
+export async function getPushSetup(): Promise<{ publicKey: string; endpoints: string[] }> {
+  const user = await requireUser();
+  const [publicKey, rows] = await Promise.all([
+    pushPublicKey(),
+    query<{ endpoint: string }>("SELECT endpoint FROM push_subscriptions WHERE user_id = $1", [user.id]),
+  ]);
+  return { publicKey, endpoints: rows.map((r) => r.endpoint) };
 }
 
 /** Null when reminders are paused or there's no unfinished goal. */

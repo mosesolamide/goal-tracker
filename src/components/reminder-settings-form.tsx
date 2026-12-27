@@ -13,7 +13,7 @@ import type { Frequency, ReminderSettings } from "@/lib/types";
 
 const FREQUENCIES: { value: Frequency; label: string; text: string }[] = [
   { value: "smart", label: "Smart", text: "Weekly, then more often as a deadline gets close. Recommended." },
-  { value: "weekly", label: "Weekly", text: "One email a week on the day you choose." },
+  { value: "weekly", label: "Weekly", text: "One reminder a week on the day you choose." },
   { value: "daily", label: "Daily", text: "A short nudge every day." },
 ];
 
@@ -63,7 +63,7 @@ export function ReminderSettingsForm({ initial, email }: { initial: ReminderSett
           onChange={(on) => setPaused(!on)}
           label={s.paused ? "Reminders are paused" : "Reminders are on"}
           description={
-            s.paused ? "You won't get any emails until you turn this back on." : `We email you at ${email}.`
+            s.paused ? "You won't get any until you turn this back on." : `We email you at ${email}, and notify any device you turn on below.`
           }
         />
         {s.paused && (

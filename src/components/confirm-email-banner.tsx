@@ -22,7 +22,7 @@ export function ConfirmEmailBanner({ email }: { email: string }) {
     <div className="mb-6 flex flex-col gap-3 rounded-card bg-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="flex items-start gap-3 text-sm font-medium text-warning">
         <MailIcon size={18} className="mt-0.5 shrink-0" />
-        Confirm your email to start getting reminders. Open the link we sent to {email}.
+        Confirm your email to get reminders there. Open the link we sent to {email}.
       </p>
       <Button variant="secondary" loading={sending} onClick={resend}>
         Send it again

@@ -8,7 +8,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { resetEmail, verifyEmail } from "../emails/templates";
-import { aiConfigured, extractGoals } from "./ai";
+import { aiConfigured, extractGoals, PdfProblem, readPdfText } from "./ai";
 import {
   checkPassword, consumeEmailToken, createEmailToken, endSession, getSessionUserId, hashPassword, startSession,
 } from "./auth";
@@ -16,6 +16,7 @@ import { appUrl, MAX_UPLOAD_MB } from "./config";
 import { allow, query, transaction } from "./db";
 import { GoalInput, isUuid, writeMilestones } from "./goal-store";
 import { emailConfigured, sendEmail } from "./mailer";
+import { isPushEndpoint } from "./push";
 import { reschedule, sendReminderNow } from "./reminders";
 import { isTimeZone, localDateTime } from "./schedule";
 import type { Goal, ReminderSettings } from "./types";
@@ -101,7 +102,9 @@ export async function logIn(input: { email: string; password: string }): Promise
   });
 }
 
-export async function logOut() {
+/** Pass this device's notification address, if it has one, so it stops getting this person's reminders. */
+export async function logOut(endpoint?: string) {
+  if (typeof endpoint === "string") await disablePush(endpoint);
   await endSession();
   redirect("/login");
 }
@@ -188,10 +191,17 @@ export async function uploadGoalsPdf(formData: FormData): Promise<ActionResult> 
     const pdf = Buffer.from(await file.arrayBuffer());
     if (!pdf.subarray(0, 1024).includes("%PDF-")) return fail("That file isn't a PDF. Export your goals as a PDF and try again.");
     if (!aiConfigured()) return fail("PDF reading isn't switched on yet. You can type your goals in yourself for now.");
+    let text: string;
+    try {
+      text = await readPdfText(pdf);
+    } catch (e) {
+      if (e instanceof PdfProblem) return fail(e.message);
+      throw e;
+    }
     if (!(await allow(`upload:${userId}`, 10, 24 * HOUR))) return fail("You've uploaded 10 PDFs today. Try again tomorrow, or type your goals in yourself.");
 
     const [user] = await query<{ time_zone: string }>("SELECT time_zone FROM users WHERE id = $1", [userId]);
-    const found = await extractGoals(pdf, localDateTime(new Date(), user.time_zone).date);
+    const found = await extractGoals(text, localDateTime(new Date(), user.time_zone).date);
     if (found.length === 0) return fail("We couldn't find any goals in that PDF. Try another one, or type them in yourself.");
     const draft: Goal[] = found.slice(0, 30).map((g) => ({
       id: randomUUID(),
@@ -319,7 +329,57 @@ export async function sendTestEmail(): Promise<ActionResult> {
     );
     if (!user.verified) return fail("Confirm your email first. We sent you a link when you signed up.");
     if (!(await allow(`test-email:${userId}`, 5, HOUR))) return TOO_MANY;
-    if (!(await sendReminderNow(userId))) return fail("Add a goal first, so there's something to remind you about.");
+    if (!(await sendReminderNow(userId, "email"))) return fail("Add a goal first, so there's something to remind you about.");
+    return { ok: true };
+  });
+}
+
+const Subscription = z.object({
+  endpoint: z.string().max(1000).refine(isPushEndpoint),
+  p256dh: z.string().regex(/^[\w-]{80,100}$/),
+  auth: z.string().regex(/^[\w-]{16,40}$/),
+});
+
+/** Turns on notifications for the device that asked. */
+export async function enablePush(subscription: { endpoint: string; p256dh: string; auth: string }): Promise<ActionResult> {
+  const parsed = Subscription.safeParse(subscription);
+  if (!parsed.success) return fail("This browser's notifications aren't supported. Try Chrome.");
+  const { endpoint, p256dh, auth } = parsed.data;
+  return guard("We couldn't turn on notifications. Try again in a minute.", async () => {
+    const userId = await getSessionUserId();
+    if (!userId) return LOGGED_OUT;
+    if (!(await allow(`push:${userId}`, 20, HOUR))) return TOO_MANY;
+    await query(
+      `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (endpoint) DO UPDATE SET user_id = $2, p256dh = $3, auth = $4, created_at = now()`,
+      [endpoint, userId, p256dh, auth],
+    );
+    // Keep the newest 10 devices.
+    await query(
+      `DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint NOT IN
+         (SELECT endpoint FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10)`,
+      [userId],
+    );
+    await reschedule(userId);
+    return { ok: true };
+  });
+}
+
+export async function disablePush(endpoint: string): Promise<ActionResult> {
+  return guard("We couldn't turn off notifications. Try again in a minute.", async () => {
+    const userId = await getSessionUserId();
+    if (!userId) return LOGGED_OUT;
+    await query("DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2", [String(endpoint), userId]);
+    return { ok: true };
+  });
+}
+
+export async function sendTestPush(): Promise<ActionResult> {
+  return guard("We couldn't send the notification. Turn notifications off and on again, then retry.", async () => {
+    const userId = await getSessionUserId();
+    if (!userId) return LOGGED_OUT;
+    if (!(await allow(`test-push:${userId}`, 5, HOUR))) return TOO_MANY;
+    if (!(await sendReminderNow(userId, "push"))) return fail("Add a goal first, so there's something to remind you about.");
     return { ok: true };
   });
 }

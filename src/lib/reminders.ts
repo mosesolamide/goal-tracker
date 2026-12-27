@@ -1,11 +1,12 @@
-// The reminder engine: picks who is due, which goal to write about, and sends the email.
+// The reminder engine: picks who is due, which goal to write about, and sends it by email and notification.
 import { reminderEmail } from "../emails/templates";
-import { writeReminder } from "./ai";
+import { writeReminder, type ReminderCopy } from "./ai";
 import { appUrl } from "./config";
 import { query } from "./db";
 import { findGoals } from "./goal-store";
 import { daysLeftLabel, doneCount } from "./goals";
 import { emailConfigured, sendEmail } from "./mailer";
+import { sendPush } from "./push";
 import { countdownGoal, isActive, localDateTime, nextReminderAt } from "./schedule";
 import type { Frequency, Goal, Tone } from "./types";
 
@@ -21,12 +22,13 @@ type Recipient = {
   reminder_time: string;
   tone: Tone;
   paused: boolean;
+  verified: boolean;
   unsubscribe_token: string;
   reminder_attempts: number;
 };
 
 const COLUMNS =
-  "id, email, first_name, time_zone, frequency, reminder_day, reminder_time, tone, paused, unsubscribe_token, reminder_attempts";
+  "id, email, first_name, time_zone, frequency, reminder_day, reminder_time, tone, paused, email_verified_at IS NOT NULL AS verified, unsubscribe_token, reminder_attempts";
 
 const findRecipient = async (userId: string) =>
   (await query<Recipient>(`SELECT ${COLUMNS} FROM users WHERE id = $1`, [userId]))[0];
@@ -57,8 +59,10 @@ async function pickGoal(user: Recipient, goals: Goal[], today: string): Promise<
     .sort((a, b) => (lastSent.get(a.id) ?? 0) - (lastSent.get(b.id) ?? 0) || a.deadline.localeCompare(b.deadline))[0];
 }
 
+type Channel = "email" | "push";
+
 /** Writes and sends one reminder. Returns false if there's no unfinished goal to write about. */
-async function sendOne(user: Recipient): Promise<boolean> {
+async function sendOne(user: Recipient, channels: Channel[] = ["email", "push"]): Promise<boolean> {
   const today = localDateTime(new Date(), user.time_zone).date;
   const goal = await pickGoal(user, await findGoals(user.id), today);
   if (!goal) return false;
@@ -69,6 +73,31 @@ async function sendOne(user: Recipient): Promise<boolean> {
   const copy = await writeReminder({
     firstName: user.first_name, goal, today, tone: user.tone, recentSubjects: recent.map((r) => r.subject),
   });
+
+  // One working channel is enough. If none works, throw so it's tried again.
+  let sent = 0;
+  let problem: unknown = new Error("No device accepted the notification");
+  if (channels.includes("push")) {
+    sent += await sendPush(user.id, { title: copy.subject, body: copy.message.slice(0, 500), url: `/goals/${goal.id}` });
+  }
+  if (channels.includes("email") && user.verified && emailConfigured()) {
+    try {
+      await emailReminder(user, goal, copy, today);
+      sent++;
+    } catch (e) {
+      problem = e;
+      if (sent) console.error("[reminders] email failed, notification sent:", e instanceof Error ? e.message : e);
+    }
+  }
+  if (!sent) throw problem;
+
+  await query("INSERT INTO sent_reminders (user_id, goal_id, subject, message) VALUES ($1, $2, $3, $4)", [
+    user.id, goal.id, copy.subject, copy.message,
+  ]);
+  return true;
+}
+
+async function emailReminder(user: Recipient, goal: Goal, copy: ReminderCopy, today: string) {
   const base = appUrl();
   const { html, text } = reminderEmail({
     firstName: user.first_name,
@@ -89,30 +118,28 @@ async function sendOne(user: Recipient): Promise<boolean> {
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
   });
-  await query("INSERT INTO sent_reminders (user_id, goal_id, subject, message) VALUES ($1, $2, $3, $4)", [
-    user.id, goal.id, copy.subject, copy.message,
-  ]);
-  return true;
 }
 
-/** Sends a reminder right now, for the "Send me a test email" button. */
-export async function sendReminderNow(userId: string) {
+/** Sends a reminder right now, for the test buttons. */
+export async function sendReminderNow(userId: string, channel: Channel) {
   const user = await findRecipient(userId);
-  return user ? sendOne(user) : false;
+  return user ? sendOne(user, [channel]) : false;
 }
 
 /** Sends every reminder that's due. Safe to run in several app instances at once. */
 export async function runDueReminders() {
-  if (!process.env.DATABASE_URL || !emailConfigured()) return;
+  if (!process.env.DATABASE_URL) return;
   for (;;) {
     // Claim one person by moving their time 10 minutes ahead. If this process dies
     // half way, they're picked up again then. SKIP LOCKED stops two instances sharing one.
     const [user] = await query<Recipient>(
       `UPDATE users SET next_reminder_at = now() + interval '10 minutes', reminder_attempts = reminder_attempts + 1
        WHERE id = (
-         SELECT id FROM users WHERE next_reminder_at <= now() AND NOT paused AND email_verified_at IS NOT NULL
+         SELECT id FROM users WHERE next_reminder_at <= now() AND NOT paused
+           AND (($1 AND email_verified_at IS NOT NULL) OR EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = users.id))
          ORDER BY next_reminder_at LIMIT 1 FOR UPDATE SKIP LOCKED
        ) RETURNING ${COLUMNS}`,
+      [emailConfigured()],
     );
     if (!user) return;
     try {

@@ -3,11 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AlertIcon, TrashIcon } from "@/components/icons";
+import { LogOutButton } from "@/components/phone";
 import { Button } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { Hint, Input, Label, Select } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { deleteAccount, logOut, updateProfile } from "@/lib/actions";
+import { deleteAccount, updateProfile } from "@/lib/actions";
 import type { User } from "@/lib/types";
 
 const TIME_ZONES = [
@@ -95,11 +96,7 @@ export function SettingsForm({ user }: { user: User }) {
 
       <Card className="flex items-center justify-between gap-4 p-5 sm:p-6">
         <h2 className="text-lg font-semibold">Log out of this device</h2>
-        <form action={logOut}>
-          <Button type="submit" variant="secondary">
-            Log out
-          </Button>
-        </form>
+        <LogOutButton />
       </Card>
 
       <Card className="border-danger/40 p-5 sm:p-6">

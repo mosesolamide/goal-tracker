@@ -8,7 +8,7 @@ import { APP_NAME } from "@/lib/config";
 const STEPS = [
   { Icon: FileIcon, title: "Upload your goals", text: "Drop in the PDF where you wrote down what you want to achieve." },
   { Icon: SparklesIcon, title: "Check what we found", text: "We turn it into clear goals, deadlines and milestones. Edit anything." },
-  { Icon: MailIcon, title: "Get reminders that push you", text: "Short, honest emails that tell you exactly what to nail this week." },
+  { Icon: MailIcon, title: "Get reminders that push you", text: "Short, honest emails and phone notifications that tell you exactly what to nail this week." },
 ];
 
 const PERKS = [

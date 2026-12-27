@@ -72,6 +72,22 @@ CREATE TABLE IF NOT EXISTS goal_drafts (
   goals jsonb NOT NULL
 );
 
+-- Devices that get reminders as notifications.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions (user_id);
+
+-- Keys the app makes for itself (see src/lib/push.ts).
+CREATE TABLE IF NOT EXISTS app_secrets (
+  name text PRIMARY KEY,
+  value jsonb NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS rate_limits (
   key text PRIMARY KEY,
   count int NOT NULL,

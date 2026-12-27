@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/data";
 import { AppShell } from "@/components/app-shell";
 import { ConfirmEmailBanner } from "@/components/confirm-email-banner";
 import { SidebarUser, SidebarUserSkeleton } from "@/components/sidebar-user";
+import { emailConfigured } from "@/lib/mailer";
 
 // Only for logged-in users: src/proxy.ts redirects early, and src/lib/data.ts checks the session.
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -24,5 +25,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
 async function UnconfirmedEmail() {
   const user = await getCurrentUser();
-  return user.emailVerified ? null : <ConfirmEmailBanner email={user.email} />;
+  // Without email set up, there's no link to open.
+  return user.emailVerified || !emailConfigured() ? null : <ConfirmEmailBanner email={user.email} />;
 }

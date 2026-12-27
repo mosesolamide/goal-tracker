@@ -1,8 +1,8 @@
 # Goal Tracker
 
-Upload a PDF of your goals. The app turns it into goals, deadlines and milestones, then emails you reminders that keep you moving.
+Upload a PDF of your goals. The app turns it into goals, deadlines and milestones, then sends reminders by email and phone notification.
 
-Built with Next.js, TypeScript, Tailwind CSS and Postgres. Claude reads the PDFs and writes the reminders.
+Built with Next.js, TypeScript, Tailwind CSS and Postgres. GPT-OSS 120B on Groq (free) finds the goals and writes the reminders.
 
 ## Run it on your computer
 
@@ -17,8 +17,8 @@ The app creates its database tables by itself.
 | Setting | Without it |
 |---|---|
 | `DATABASE_URL` | Nobody can sign up or log in |
-| `ANTHROPIC_API_KEY` | PDFs can't be read (goals can be typed in), and reminders use a plain template |
-| `EMAIL_FROM` and `RESEND_API_KEY`, or `SMTP_HOST` | No email: no confirmation links, reminders or password resets |
+| `GROQ_API_KEY` | PDFs can't be read (goals can be typed in), and reminders use a plain template |
+| `GMAIL_USER` and `GMAIL_APP_PASSWORD` (or another option in `.env.example`) | No email: no confirmation links, email reminders or password resets. Phone notifications still work |
 
 ## Deploy on Pxxl
 
@@ -39,5 +39,6 @@ Paid Pxxl plans never sleep. No cron job is needed.
 | `src/lib/db.ts` | Database connection and tables |
 | `src/lib/schedule.ts` | When the next reminder goes out |
 | `src/lib/reminders.ts` | Picks the goal and sends the reminder |
+| `src/lib/push.ts`, `public/sw.js` | Phone notifications |
 | `src/lib/ai.ts` | Reads PDFs and writes reminders |
 | `src/emails/templates.ts` | Email design |
