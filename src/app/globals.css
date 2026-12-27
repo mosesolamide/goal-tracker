@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+/*
+  Design tokens (see design-mockups/desktop/00-style-and-components.png).
+  Change colours here and the whole app follows.
+  Light mode is the default; dark mode follows the user's system setting.
+*/
+:root {
+  --page: #f7f7f9;
+  --surface: #ffffff;
+  --subtle: #f1f2f5;
+  --line: #e4e5ea;
+  --ink: #16171d;
+  --ink-muted: #5d6170;
+
+  --brand: #4f46e5;
+  --brand-hover: #4338ca;
+  --brand-soft: #eef2ff;
+  --brand-ink: #4338ca;
+
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d0e12;
+    --surface: #16181d;
+    --subtle: #1e2027;
+    --line: #2a2d36;
+    --ink: #f2f3f5;
+    --ink-muted: #a0a4b0;
+
+    --brand: #4f46e5;
+    --brand-hover: #5b54ea;
+    --brand-soft: #23224a;
+    --brand-ink: #a5b4fc;
+
+    --success: #4ade80;
+    --success-soft: #12301c;
+    --warning: #fbbf24;
+    --warning-soft: #3a2a0c;
+    --danger: #f87171;
+    --danger-soft: #3b1414;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+
+  --radius-card: 12px;
+  --shadow-card: 0 1px 2px rgb(16 17 22 / 0.04), 0 4px 16px rgb(16 17 22 / 0.05);
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* Clear keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
